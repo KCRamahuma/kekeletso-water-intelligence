@@ -29,7 +29,7 @@ python generate_demo_data.py
 streamlit run app.py
 ```
 
-Upload `data/synthetic_water_data.csv` in the app sidebar.
+Upload `synthetic_water_data.csv` in the app sidebar.
 
 ## Before publishing
 

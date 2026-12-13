@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-OUT = Path(__file__).resolve().parents[1] / "data" / "synthetic_water_data.csv"
+OUT = Path(__file__).resolve().parent / "synthetic_water_data.csv"
 
 
 def main() -> Path:
