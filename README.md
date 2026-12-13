@@ -1,25 +1,26 @@
-# Karoo Basin Water Intelligence — portfolio staging project
+# Karoo Basin Water Intelligence
 
-This repository is a cleaned portfolio version of a Streamlit water-management and analytics prototype developed from an academic engineering project.
+Hi, I’m Kekeletso. This is a Streamlit project I developed from an academic Chemical Engineering project. I built it to explore how Python, data analysis and machine learning can be used to monitor water-related process information and support operational decision-making.
 
-## What the application demonstrates
+The app includes:
 
-- A digital twin-inspired process view with illustrative scenario controls
-- Water-quality calculations using electrical conductivity, sodium adsorption ratio and pH
-- Operational monitoring of flow, pressure and temperature
-- Isolation Forest and DBSCAN-based anomaly detection
-- Leak-screening logic using flow and pressure patterns
-- Random Forest-based exploratory water-demand forecasting
-- Carbon-footprint calculations for water treatment and transport
-- Synthetic geological-data exploration
+- Water-quality screening using pH and electrical conductivity
+- Monitoring of flow, pressure and temperature
+- Exploratory anomaly detection using Isolation Forest and DBSCAN
+- Basic leak-screening logic based on flow and pressure patterns
+- Exploratory water-demand forecasting using Random Forest
+- A simple carbon-footprint calculation for water treatment and transport
+- A digital twin-inspired process view with illustrative what-if scenarios
 
-## Data note
+The digital twin section is a simplified portfolio prototype. It shows how a virtual process view could be used to compare baseline behaviour with an illustrative scenario. It is not connected to live equipment and should not be treated as a validated industrial digital twin.
 
-The original dummy data is not available. `generate_demo_data.py` creates a **synthetic demonstration dataset** with the column structure expected by the app. It is not field data, does not represent a real site and must not be described as measured Karoo Basin data.
+## About the data
 
-The app should be presented as an academic/portfolio prototype, not as a deployed industrial monitoring system or a validated environmental decision tool.
+The original dummy data used for the academic project was no longer available, so I created a synthetic demonstration dataset with the same column structure expected by the app. The data is not measured field data and does not represent a real Karoo Basin site.
 
-## Local setup
+The synthetic data generator is included in `generate_demo_data.py`. It creates data for three example water streams and includes a few clearly labelled disturbances so that the anomaly-detection features can be demonstrated.
+
+## How to run the app
 
 ```bash
 python -m venv .venv
@@ -29,14 +30,26 @@ python generate_demo_data.py
 streamlit run app.py
 ```
 
-Upload `synthetic_water_data.csv` in the app sidebar.
+The app will open in your browser. You can use the generated `synthetic_water_data.csv` file or upload another CSV with the required columns:
 
-## Before publishing
+```text
+Stream
+Timestamp
+Flow_m3_h
+Pressure_kPa
+EC_mS_cm
+pH
+Temperature_C
+```
 
-- Test the cleaned application against the synthetic data.
-- Remove private student IDs, collaborator names and course-only attribution unless all contributors agree to publication.
-- Replace external image links with openly licensed assets or remove them.
-- Add screenshots and a short explanation of the analytical limitations.
-- Do not upload workplace data, SAP exports, internal screenshots or confidential information.
+## What I learned from the project
 
-The original team/assignment source is kept outside this publishable folder and is not intended for public upload without contributor permission.
+This project helped me practise data preparation, visualisation, machine-learning methods and dashboard development. It also helped me connect my Chemical Engineering background with my growing interest in data analytics, manufacturing operations and process improvement.
+
+## Limitations
+
+This is an academic and portfolio project. The results are exploratory and should not be used to make environmental, safety or operational decisions. The app does not use confidential workplace information, SAP data or live industrial data.
+
+## Tools used
+
+Python, pandas, NumPy, Plotly, scikit-learn and Streamlit.
