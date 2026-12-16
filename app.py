@@ -33,27 +33,35 @@ REQUIRED = [
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 2rem; padding-bottom: 3rem; max-width: 1500px;}
-    h1 {letter-spacing: -0.04em; font-weight: 750;}
+    .stApp {background:linear-gradient(135deg,#f7f4ef 0%,#edf7f5 48%,#f4efff 100%);}
+    .block-container {padding-top: 1.4rem; padding-bottom: 2.5rem; max-width: 1500px;}
+    h1 {letter-spacing: -0.055em; font-weight: 800; color:#102f46;}
     h2, h3 {letter-spacing: -0.02em;}
     .report-kicker {color:#5b6b7a; text-transform:uppercase; font-size:.76rem;
         font-weight:700; letter-spacing:.12em; margin-bottom:.25rem;}
-    .hero {background:linear-gradient(135deg,#0d3142 0%,#146b70 58%,#79c4b4 100%);
-        color:white; padding:1.6rem 1.8rem; border-radius:18px; margin-bottom:1.2rem;}
-    .hero p {color:#e8f7f5; max-width:950px; font-size:1.02rem; margin-bottom:0;}
-    .hero .eyebrow {color:#bcebe3; text-transform:uppercase; letter-spacing:.14em;
-        font-size:.72rem; font-weight:700; margin-bottom:.65rem;}
-    .callout {border-left:4px solid #159a92; background:#edf8f6; padding:.8rem 1rem;
+    .hero {background:linear-gradient(120deg,#102f46 0%,#0c7275 38%,#7657d9 72%,#e06f50 100%);
+        color:white; padding:1.8rem 2rem; border-radius:22px; margin-bottom:1rem;
+        box-shadow:0 16px 35px rgba(16,47,70,.18);}
+    .hero h1 {color:white; font-size:2.7rem; margin:.05rem 0 .4rem;}
+    .hero p {color:#f6fffd; max-width:950px; font-size:1.03rem; margin-bottom:0;}
+    .hero .eyebrow {color:#ffd4a8; text-transform:uppercase; letter-spacing:.16em;
+        font-size:.72rem; font-weight:800; margin-bottom:.55rem;}
+    .callout {border-left:4px solid #159a92; background:rgba(237,248,246,.86); padding:.65rem .85rem;
         border-radius:0 10px 10px 0; margin:.4rem 0 1rem 0;}
     .warning {border-left-color:#d9912f; background:#fff7e9;}
-    .result {background:#f7f9fb; border:1px solid #e3eaf0; border-radius:12px;
-        padding:.9rem 1rem; min-height:108px;}
+    .result {background:rgba(255,255,255,.82); border:1px solid #e3eaf0; border-radius:14px;
+        padding:.8rem .9rem; min-height:92px; box-shadow:0 5px 16px rgba(25,52,72,.06);}
     .result strong {display:block; color:#173b4d; margin-bottom:.28rem;}
     .small-note {color:#607080; font-size:.88rem;}
     [data-testid="stMetricValue"] {font-size:1.55rem; color:#123f53;}
-    [data-testid="stMetric"] {background:linear-gradient(180deg,#ffffff,#f0f8f7);
-        border:1px solid #d9ebe7; padding:.7rem .85rem; border-radius:14px;}
-    button[data-baseweb="tab"] {font-weight:650;}
+    [data-testid="stMetric"] {background:linear-gradient(135deg,#ffffff,#eff8f6);
+        border:1px solid #cce6e0; padding:.7rem .85rem; border-radius:14px;
+        box-shadow:0 6px 16px rgba(25,52,72,.07);}
+    [data-testid="stMetric"]:nth-child(2n) {background:linear-gradient(135deg,#fffaf0,#fff0e7); border-color:#f2d5be;}
+    [data-testid="stMetric"]:nth-child(3n) {background:linear-gradient(135deg,#faf8ff,#eee9ff); border-color:#ddd3ff;}
+    [data-baseweb="tab-list"] {gap:4px; background:rgba(255,255,255,.62); padding:.35rem; border-radius:13px;}
+    button[data-baseweb="tab"] {font-weight:750; border-radius:9px; padding:.55rem .8rem;}
+    button[data-baseweb="tab"][aria-selected="true"] {background:#102f46; color:#ffffff;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -238,24 +246,22 @@ st.markdown('<div class="report-kicker">Portfolio project · synthetic demonstra
 st.markdown(
     '<div class="hero"><div class="eyebrow">Water operations playground</div>'
     '<h1>Karoo Basin Water Intelligence</h1>'
-    '<p>See what changed, when it changed and what might be worth checking next — '
-    'from water quality and seasonal patterns to leak-like events and future readings.</p></div>',
+    '<p>Patterns, signals and what-if ideas for water monitoring.</p></div>',
     unsafe_allow_html=True,
 )
 st.warning(
-    "This is a synthetic portfolio playground. The charts are designed to show how an analyst might investigate a real monitoring dataset; they are not live plant readings or control instructions."
+    "Synthetic demo data — for exploration, not plant control."
 )
 
 with st.sidebar:
-    st.header("Report controls")
+    st.header("Controls")
     demo_path = ensure_demo_data()
     uploaded = st.file_uploader("Upload a compatible CSV", type="csv")
     st.caption("Required columns: " + ", ".join(REQUIRED))
     st.divider()
-    st.subheader("Screening assumptions")
-    st.caption("pH screening range: 6.0–8.5")
-    st.caption("EC review threshold: 2.25 mS/cm")
-    st.caption("Illustrative pressure range: 380–470 kPa")
+    st.subheader("Reference bands")
+    st.caption("pH 6.0–8.5 · EC < 2.25 mS/cm")
+    st.caption("Pressure 380–470 kPa")
 
 try:
     data = load_data(uploaded if uploaded is not None else str(demo_path))
@@ -291,8 +297,7 @@ tabs = st.tabs([
 with tabs[0]:
     st.subheader("What is happening in the water system")
     st.markdown(
-        '<div class="callout"><strong>Start here:</strong> this is the quick view. If something catches your eye, '
-        'jump into Live trends or Events & anomalies to see the readings behind it.</div>', unsafe_allow_html=True,
+        '<div class="callout"><strong>Quick view.</strong> Tap a tab to dig deeper.</div>', unsafe_allow_html=True,
     )
     last_24h = analyzed[analyzed["Timestamp"] >= latest_time - pd.Timedelta(hours=24)]
     flow_change = last_24h["Flow_m3_h"].mean() - analyzed["Flow_m3_h"].mean()
