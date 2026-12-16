@@ -40,7 +40,9 @@ st.markdown(
         font-weight:700; letter-spacing:.12em; margin-bottom:.25rem;}
     .hero {background:linear-gradient(135deg,#0d3142 0%,#146b70 58%,#79c4b4 100%);
         color:white; padding:1.6rem 1.8rem; border-radius:18px; margin-bottom:1.2rem;}
-    .hero p {color:#e8f7f5; max-width:850px; font-size:1.02rem; margin-bottom:0;}
+    .hero p {color:#e8f7f5; max-width:950px; font-size:1.02rem; margin-bottom:0;}
+    .hero .eyebrow {color:#bcebe3; text-transform:uppercase; letter-spacing:.14em;
+        font-size:.72rem; font-weight:700; margin-bottom:.65rem;}
     .callout {border-left:4px solid #159a92; background:#edf8f6; padding:.8rem 1rem;
         border-radius:0 10px 10px 0; margin:.4rem 0 1rem 0;}
     .warning {border-left-color:#d9912f; background:#fff7e9;}
@@ -48,7 +50,10 @@ st.markdown(
         padding:.9rem 1rem; min-height:108px;}
     .result strong {display:block; color:#173b4d; margin-bottom:.28rem;}
     .small-note {color:#607080; font-size:.88rem;}
-    [data-testid="stMetricValue"] {font-size:1.55rem;}
+    [data-testid="stMetricValue"] {font-size:1.55rem; color:#123f53;}
+    [data-testid="stMetric"] {background:linear-gradient(180deg,#ffffff,#f0f8f7);
+        border:1px solid #d9ebe7; padding:.7rem .85rem; border-radius:14px;}
+    button[data-baseweb="tab"] {font-weight:650;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -69,6 +74,12 @@ def load_data(source) -> pd.DataFrame:
         raise ValueError(f"Missing required columns: {', '.join(missing)}")
     df = df.copy()
     df["Salinity_mg_L"] = df["EC_mS_cm"] * 640
+    if "Season" not in df.columns:
+        df["Season"] = "Unlabelled season"
+    if "Event_Type" not in df.columns:
+        df["Event_Type"] = "Uploaded reading"
+    if "Event_Severity" not in df.columns:
+        df["Event_Severity"] = "Unlabelled"
     df["Quality_Flag"] = np.select(
         [df["pH"].between(6.0, 8.5) & (df["EC_mS_cm"] < 2.25),
          df["pH"].between(6.0, 8.5)],
@@ -215,6 +226,9 @@ def plot_theme(fig, height=390):
         margin=dict(l=10, r=10, t=55, b=10),
         legend=dict(orientation="h", y=1.08, x=0),
         font=dict(family="Arial, sans-serif", color="#263746"),
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#fbfdfd",
+        colorway=["#146b70", "#d4773f", "#7a5af8", "#d0a928", "#3d8bca", "#c45568"],
     )
     return fig
 
@@ -222,14 +236,14 @@ def plot_theme(fig, height=390):
 # Header and data controls.
 st.markdown('<div class="report-kicker">Portfolio project · synthetic demonstration data</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="hero"><h1>Karoo Basin Water Intelligence</h1>'
-    '<p>A guided monitoring report that connects water quality, operating behaviour, '
-    'anomaly screening and scenario modelling in one Streamlit application.</p></div>',
+    '<div class="hero"><div class="eyebrow">Water operations playground</div>'
+    '<h1>Karoo Basin Water Intelligence</h1>'
+    '<p>See what changed, when it changed and what might be worth checking next — '
+    'from water quality and seasonal patterns to leak-like events and future readings.</p></div>',
     unsafe_allow_html=True,
 )
 st.warning(
-    "Interpretation boundary: this is an academic portfolio prototype using synthetic data. "
-    "The flags and scenario outputs are screening aids, not environmental, safety or plant-control decisions."
+    "This is a synthetic portfolio playground. The charts are designed to show how an analyst might investigate a real monitoring dataset; they are not live plant readings or control instructions."
 )
 
 with st.sidebar:
@@ -270,16 +284,15 @@ k5.metric("Latest average flow", f"{latest['Flow_m3_h'].mean():.1f} m³/h")
 
 # Main report sections.
 tabs = st.tabs([
-    "Executive report", "Data & coverage", "Operations", "Water quality",
-    "Anomaly investigation", "12-month outlook", "Scenario lab", "Methods & limitations",
+    "Dashboard", "Data & coverage", "Live trends", "Water quality",
+    "Events & anomalies", "12-month outlook", "What-if lab", "About the model",
 ])
 
 with tabs[0]:
-    st.subheader("What the current dataset is showing")
+    st.subheader("What is happening in the water system")
     st.markdown(
-        '<div class="callout"><strong>How to read this page:</strong> start with the findings below, '
-        'then use the detailed tabs to inspect the evidence behind each finding. Every screening result '
-        'is paired with a plain-language interpretation.</div>', unsafe_allow_html=True,
+        '<div class="callout"><strong>Start here:</strong> this is the quick view. If something catches your eye, '
+        'jump into Live trends or Events & anomalies to see the readings behind it.</div>', unsafe_allow_html=True,
     )
     last_24h = analyzed[analyzed["Timestamp"] >= latest_time - pd.Timedelta(hours=24)]
     flow_change = last_24h["Flow_m3_h"].mean() - analyzed["Flow_m3_h"].mean()
@@ -323,7 +336,7 @@ with tabs[1]:
     st.markdown('<div class="callout warning"><strong>Data provenance:</strong> the default file is synthetic and deterministic. If you upload another file, the same screening rules are applied, but the interpretation should be reviewed against the meaning and units of that source.</div>', unsafe_allow_html=True)
 
 with tabs[2]:
-    st.subheader("Operations: flow, pressure and temperature")
+    st.subheader("Live trends: flow, pressure and temperature")
     selected_stream = st.multiselect("Choose streams to display", sorted(analyzed["Stream"].unique()), default=sorted(analyzed["Stream"].unique()))
     op = analyzed[analyzed["Stream"].isin(selected_stream)]
     if op.empty:
@@ -336,6 +349,10 @@ with tabs[2]:
         with c2:
             st.plotly_chart(plot_theme(px.line(op_hourly.tail(336), x="Timestamp", y="Pressure_kPa", title="Average pressure over time", labels={"Pressure_kPa":"Pressure (kPa)"}), 360), use_container_width=True)
         st.plotly_chart(plot_theme(px.line(op_hourly.tail(336), x="Timestamp", y="Temperature_C", title="Average temperature over time", labels={"Temperature_C":"Temperature (°C)"}), 330), use_container_width=True)
+        seasonal = op.groupby(["Season", "Stream"], as_index=False).agg(
+            Flow_m3_h=("Flow_m3_h", "mean"), Pressure_kPa=("Pressure_kPa", "mean")
+        )
+        st.plotly_chart(plot_theme(px.bar(seasonal, x="Season", y="Flow_m3_h", color="Stream", barmode="group", title="How the seasonal pattern shifts average flow"), 340), use_container_width=True)
         current = op.tail(24)
         flow_std = current["Flow_m3_h"].std()
         pressure_std = current["Pressure_kPa"].std()
@@ -356,14 +373,20 @@ with tabs[3]:
     st.dataframe(analyzed[["Timestamp", "Stream", "EC_mS_cm", "pH", "Salinity_mg_L", "Quality_Flag"]].sort_values("Timestamp", ascending=False).head(30), use_container_width=True, hide_index=True)
 
 with tabs[4]:
-    st.subheader("Anomaly investigation")
-    st.markdown('<div class="callout warning"><strong>What an anomaly means here:</strong> Isolation Forest identifies observations that are unusual compared with the other flow, pressure, EC and pH combinations. DBSCAN adds a second view by identifying points that do not belong to a dense multivariable group. Neither method proves a leak, sensor fault or process upset.</div>', unsafe_allow_html=True)
+    st.subheader("Events & anomalies")
+    st.markdown('<div class="callout warning"><strong>Think of this as a shortlist, not a verdict.</strong> The synthetic data includes labelled rainfall responses, leak-like signatures, pump pressure disturbances and sensor-quality drift so that the app can show how different event shapes appear in the readings. The models then screen for unusual combinations independently of those labels.</div>', unsafe_allow_html=True)
     a1, a2, a3 = st.columns(3)
     a1.metric("Isolation Forest", f"{analyzed['Anomaly'].sum():,} flags")
     a2.metric("DBSCAN outliers", f"{analyzed['Cluster_Outlier'].sum():,}")
     a3.metric("Both screens", f"{(analyzed['Anomaly'] & analyzed['Cluster_Outlier']).sum():,}")
-    fig = px.scatter(analyzed, x="Timestamp", y="Flow_m3_h", color="Anomaly", symbol="Cluster_Outlier", hover_data=["Stream", "Pressure_kPa", "EC_mS_cm", "pH", "Anomaly_Score"], title="Flagged observations in time")
+    fig = px.scatter(analyzed, x="Timestamp", y="Flow_m3_h", color="Event_Type", symbol="Anomaly", hover_data=["Stream", "Pressure_kPa", "EC_mS_cm", "pH", "Anomaly_Score", "Event_Severity"], title="When unusual patterns and labelled events appear")
     st.plotly_chart(plot_theme(fig, 420), use_container_width=True)
+    event_counts = analyzed[analyzed["Event_Type"] != "Baseline variation"]["Event_Type"].value_counts().rename_axis("Event_Type").reset_index(name="Readings")
+    e1, e2 = st.columns([1, 1.25])
+    with e1:
+        st.plotly_chart(plot_theme(px.bar(event_counts, x="Readings", y="Event_Type", color="Event_Type", orientation="h", title="Labelled event windows"), 340), use_container_width=True)
+    with e2:
+        st.markdown('<div class="result"><strong>Why the shapes are different</strong><br><b>Rainfall response:</b> flow rises while EC and pressure may soften.<br><b>Potential leak signature:</b> flow and pressure fall together, which makes the flow-to-pressure relationship worth checking.<br><b>Pump pressure disturbance:</b> pressure becomes jumpy and flow can dip.<br><b>Sensor-quality drift:</b> quality readings move gradually instead of changing all at once.</div>', unsafe_allow_html=True)
     anomaly_view = analyzed[analyzed["Anomaly"]].sort_values("Anomaly_Score")
     st.markdown(f'<div class="callout"><strong>Investigation cue:</strong> {len(anomaly_view):,} readings were flagged. Start with the most negative anomaly scores, then compare the same timestamp across streams and inspect whether flow and pressure moved together.</div>', unsafe_allow_html=True)
     st.dataframe(anomaly_view[["Timestamp", "Stream", "Flow_m3_h", "Pressure_kPa", "EC_mS_cm", "pH", "Anomaly_Score", "Cluster_Outlier"]].head(40), use_container_width=True, hide_index=True)

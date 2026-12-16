@@ -2,13 +2,15 @@
 
 Hi, I’m Kekeletso. This is a Streamlit project I developed from an academic Chemical Engineering project. I built it to explore how Python, data analysis and machine learning can be used to monitor water-related process information and support operational decision-making.
 
-The app now works more like a guided report than a single dashboard. It includes:
+The app is meant to feel like a water-operations playground rather than a formal report. You can move between the dashboard, trends, quality checks, event investigation, forecasts and what-if controls to see how the story changes.
 
-- An executive report with headline findings and operating context
+- A visual dashboard with headline findings and operating context
 - Data coverage and data-provenance checks
+- Seasonal flow patterns and labelled event windows
 - Water-quality screening using pH and electrical conductivity
 - Monitoring of flow, pressure and temperature
 - Exploratory anomaly detection using Isolation Forest and DBSCAN
+- Event examples for rainfall response, potential leak signatures, pump pressure disturbances and sensor-quality drift
 - A 12-month outlook for flow, pressure, temperature or electrical conductivity using a daily Random Forest model
 - Forecast validation error and uncertainty bands so the result is not presented as a certainty
 - A digital twin-inspired process view with illustrative what-if scenarios
@@ -22,7 +24,7 @@ The outlook tab is refreshed automatically when a compatible CSV is uploaded. It
 
 The original dummy data used for the academic project was no longer available, so I created a synthetic demonstration dataset with the same column structure expected by the app. The data is not measured field data and does not represent a real Karoo Basin site.
 
-The synthetic data generator is included in `generate_demo_data.py`. It creates one year of hourly data for three example water streams and includes clearly labelled disturbances so that the anomaly-detection and forecasting features can be demonstrated.
+The synthetic data generator is included in `generate_demo_data.py`. It creates five years of 6-hour readings for three example water streams. It includes seasonal wet/dry patterns and labelled event windows so that the anomaly-detection and forecasting features have something more interesting to explore.
 
 ## How to run the app
 
