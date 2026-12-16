@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from sklearn.cluster import DBSCAN
 from sklearn.ensemble import IsolationForest, RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, mean_absolute_percentage_error
 from sklearn.preprocessing import StandardScaler
 
 from generate_demo_data import OUT, main as generate_demo_data
@@ -92,19 +93,96 @@ def detect_anomalies(df: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def build_forecast(df: pd.DataFrame) -> pd.DataFrame:
-    hourly = df.groupby("Timestamp", as_index=False)["Flow_m3_h"].mean().sort_values("Timestamp")
-    if len(hourly) < 48:
-        return hourly.assign(Forecast=np.nan)
-    work = hourly.copy()
-    work["lag_1"] = work["Flow_m3_h"].shift(1)
-    work["lag_24"] = work["Flow_m3_h"].shift(24)
-    work["rolling_24"] = work["Flow_m3_h"].rolling(24).mean()
-    train = work.dropna().copy()
-    model = RandomForestRegressor(n_estimators=80, random_state=42, min_samples_leaf=3)
-    model.fit(train[["lag_1", "lag_24", "rolling_24"]], train["Flow_m3_h"])
-    train["Forecast"] = model.predict(train[["lag_1", "lag_24", "rolling_24"]])
-    return train[["Timestamp", "Flow_m3_h", "Forecast"]]
+def _calendar_features(index: pd.DatetimeIndex) -> pd.DataFrame:
+    """Create stable calendar signals for the daily forecast model."""
+    day_of_year = index.dayofyear.to_numpy()
+    return pd.DataFrame({
+        "day_sin": np.sin(2 * np.pi * day_of_year / 365.25),
+        "day_cos": np.cos(2 * np.pi * day_of_year / 365.25),
+        "dow_sin": np.sin(2 * np.pi * index.dayofweek.to_numpy() / 7),
+        "dow_cos": np.cos(2 * np.pi * index.dayofweek.to_numpy() / 7),
+    }, index=index)
+
+
+def forecast_next_12_months(
+    df: pd.DataFrame, stream: str, metric: str, horizon_days: int = 365
+) -> tuple[pd.DataFrame, dict]:
+    """Fit a recursive daily Random Forest forecast with a simple uncertainty band.
+
+    The model is deliberately transparent: recent lags and calendar signals are
+    used to predict the selected metric. The interval is based on held-out
+    validation error, so it communicates uncertainty rather than pretending to
+    be a calibrated prediction interval.
+    """
+    selected = df[df["Stream"] == stream].copy()
+    daily = selected.set_index("Timestamp")[metric].resample("D").mean().dropna()
+    if len(daily) < 45:
+        raise ValueError("At least 45 daily readings are needed for the forecast view.")
+
+    work = pd.DataFrame({"value": daily})
+    for lag in (1, 7, 14, 30):
+        work[f"lag_{lag}"] = work["value"].shift(lag)
+    work["rolling_7"] = work["value"].shift(1).rolling(7).mean()
+    work["rolling_30"] = work["value"].shift(1).rolling(30).mean()
+    work = work.join(_calendar_features(work.index))
+    feature_cols = [c for c in work.columns if c != "value"]
+    training = work.dropna()
+    if len(training) < 30:
+        raise ValueError("There are not enough complete daily features for this forecast.")
+
+    validation_size = max(14, min(30, len(training) // 5))
+    fit_part = training.iloc[:-validation_size]
+    validation = training.iloc[-validation_size:]
+    model = RandomForestRegressor(
+        n_estimators=180, random_state=42, min_samples_leaf=3, max_features=0.8
+    )
+    model.fit(fit_part[feature_cols], fit_part["value"])
+    validation_pred = model.predict(validation[feature_cols])
+    mae = mean_absolute_error(validation["value"], validation_pred)
+    mape = mean_absolute_percentage_error(validation["value"], validation_pred) * 100
+    residual_scale = max(float(np.std(validation["value"] - validation_pred)), mae, 0.01)
+
+    final_model = RandomForestRegressor(
+        n_estimators=180, random_state=42, min_samples_leaf=3, max_features=0.8
+    )
+    final_model.fit(training[feature_cols], training["value"])
+    history = list(daily.astype(float).to_numpy())
+    last_day = daily.index.max()
+    future_index = pd.date_range(last_day + pd.Timedelta(days=1), periods=horizon_days, freq="D")
+    predictions = []
+    for date in future_index:
+        row = {
+            "lag_1": history[-1],
+            "lag_7": history[-7],
+            "lag_14": history[-14],
+            "lag_30": history[-30],
+            "rolling_7": float(np.mean(history[-7:])),
+            "rolling_30": float(np.mean(history[-30:])),
+        }
+        row.update(_calendar_features(pd.DatetimeIndex([date])).iloc[0].to_dict())
+        prediction = max(float(final_model.predict(pd.DataFrame([row])[feature_cols])[0]), 0)
+        predictions.append(prediction)
+        history.append(prediction)
+
+    forecast = pd.DataFrame({
+        "Timestamp": future_index,
+        "Forecast": predictions,
+        "Lower": np.maximum(np.asarray(predictions) - 1.96 * residual_scale, 0),
+        "Upper": np.asarray(predictions) + 1.96 * residual_scale,
+    })
+    monthly = forecast.assign(Month=forecast["Timestamp"].dt.to_period("M").astype(str)).groupby("Month", as_index=False).agg(
+        Forecast=("Forecast", "mean"), Lower=("Lower", "mean"), Upper=("Upper", "mean")
+    ).head(12)
+    diagnostics = {
+        "daily_history": len(daily),
+        "validation_days": validation_size,
+        "mae": mae,
+        "mape": mape,
+        "residual_scale": residual_scale,
+        "last_observation": last_day,
+        "history_start": daily.index.min(),
+    }
+    return forecast, {**diagnostics, "monthly": monthly}
 
 
 def digital_twin_projection(df, throughput_change, pressure_change, temperature_change):
@@ -193,7 +271,7 @@ k5.metric("Latest average flow", f"{latest['Flow_m3_h'].mean():.1f} m³/h")
 # Main report sections.
 tabs = st.tabs([
     "Executive report", "Data & coverage", "Operations", "Water quality",
-    "Anomaly investigation", "Scenario lab", "Methods & limitations",
+    "Anomaly investigation", "12-month outlook", "Scenario lab", "Methods & limitations",
 ])
 
 with tabs[0]:
@@ -291,6 +369,70 @@ with tabs[4]:
     st.dataframe(anomaly_view[["Timestamp", "Stream", "Flow_m3_h", "Pressure_kPa", "EC_mS_cm", "pH", "Anomaly_Score", "Cluster_Outlier"]].head(40), use_container_width=True, hide_index=True)
 
 with tabs[5]:
+    st.subheader("12-month outlook")
+    st.markdown('<div class="callout"><strong>Automated reading:</strong> choose a stream and a measure, and the app rebuilds a daily model from the uploaded or demonstration data. It then rolls the model forward for 365 days, summarises the result by month and refreshes the explanation below. This is an analytical forecast, not a promise about future plant behaviour.</div>', unsafe_allow_html=True)
+    f1, f2 = st.columns([1, 1])
+    with f1:
+        forecast_stream = st.selectbox("Stream to forecast", sorted(analyzed["Stream"].unique()), key="forecast_stream")
+    with f2:
+        forecast_metric = st.selectbox(
+            "Reading to forecast",
+            ["Flow_m3_h", "Pressure_kPa", "Temperature_C", "EC_mS_cm"],
+            format_func=lambda value: {
+                "Flow_m3_h": "Flow (m³/h)",
+                "Pressure_kPa": "Pressure (kPa)",
+                "Temperature_C": "Temperature (°C)",
+                "EC_mS_cm": "Electrical conductivity (mS/cm)",
+            }[value],
+            key="forecast_metric",
+        )
+    try:
+        forecast, forecast_info = forecast_next_12_months(analyzed, forecast_stream, forecast_metric)
+        monthly = forecast_info["monthly"]
+        history_daily = analyzed[analyzed["Stream"] == forecast_stream].set_index("Timestamp")[forecast_metric].resample("D").mean().dropna().reset_index()
+        metric_labels = {
+            "Flow_m3_h": ("Flow", "m³/h"),
+            "Pressure_kPa": ("Pressure", "kPa"),
+            "Temperature_C": ("Temperature", "°C"),
+            "EC_mS_cm": ("Electrical conductivity", "mS/cm"),
+        }
+        metric_name, metric_unit = metric_labels[forecast_metric]
+        last_value = float(history_daily[forecast_metric].iloc[-1])
+        first_month = float(monthly["Forecast"].iloc[0])
+        last_month = float(monthly["Forecast"].iloc[-1])
+        direction = "higher" if last_month > first_month else "lower" if last_month < first_month else "broadly stable"
+        pct_change = ((last_month - first_month) / first_month * 100) if first_month else 0
+        q1, q2, q3, q4 = st.columns(4)
+        q1.metric("Last daily reading", f"{last_value:.2f} {metric_unit}")
+        q2.metric("First forecast month", f"{first_month:.2f} {metric_unit}")
+        q3.metric("Last forecast month", f"{last_month:.2f} {metric_unit}", f"{pct_change:+.1f}% vs first month")
+        q4.metric("Validation error", f"{forecast_info['mape']:.1f}% MAPE", f"{forecast_info['mae']:.2f} {metric_unit} MAE")
+
+        history_plot = history_daily.tail(180).rename(columns={forecast_metric: "Observed"})
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=history_plot["Timestamp"], y=history_plot["Observed"], name="Observed", mode="lines", line=dict(color="#146b70", width=2)))
+        fig.add_trace(go.Scatter(x=forecast["Timestamp"], y=forecast["Upper"], name="Upper uncertainty", mode="lines", line=dict(width=0), showlegend=False))
+        fig.add_trace(go.Scatter(x=forecast["Timestamp"], y=forecast["Lower"], name="Forecast range", mode="lines", fill="tonexty", fillcolor="rgba(121,196,180,.22)", line=dict(width=0)))
+        fig.add_trace(go.Scatter(x=forecast["Timestamp"], y=forecast["Forecast"], name="Forecast", mode="lines", line=dict(color="#d4773f", width=2.5)))
+        fig.update_layout(title=f"Daily observed readings and 365-day forecast · {forecast_stream}", yaxis_title=f"{metric_name} ({metric_unit})")
+        st.plotly_chart(plot_theme(fig, 470), use_container_width=True)
+
+        c1, c2 = st.columns([1.3, 1])
+        with c1:
+            monthly_fig = go.Figure()
+            monthly_fig.add_trace(go.Bar(x=monthly["Month"], y=monthly["Forecast"], name="Monthly forecast", marker_color="#146b70"))
+            monthly_fig.add_trace(go.Scatter(x=monthly["Month"], y=monthly["Upper"], name="Upper", mode="lines", line=dict(color="#d4773f", dash="dot")))
+            monthly_fig.add_trace(go.Scatter(x=monthly["Month"], y=monthly["Lower"], name="Lower", mode="lines", line=dict(color="#d4773f", dash="dot")))
+            monthly_fig.update_layout(title="Monthly outlook", yaxis_title=f"Average {metric_name.lower()} ({metric_unit})")
+            st.plotly_chart(plot_theme(monthly_fig, 380), use_container_width=True)
+        with c2:
+            st.markdown(f'<div class="result"><strong>What this model is saying</strong>The selected stream’s forecast is {direction} across the outlook window, moving {pct_change:+.1f}% from the first to the last forecast month. The model learns from {forecast_info["daily_history"]} daily observations and was checked against the last {forecast_info["validation_days"]} days before being refit on the full history.</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="result"><strong>How to interpret the band</strong>The shaded range is built from recent validation error. A wider band means the historical model has been less precise; it is not a guarantee that the real reading will stay inside the band.</div>', unsafe_allow_html=True)
+            st.download_button("Download 12-month forecast", forecast.to_csv(index=False), f"{forecast_stream}_{forecast_metric}_12_month_forecast.csv", "text/csv")
+    except ValueError as exc:
+        st.info(str(exc))
+
+with tabs[6]:
     st.subheader("Digital twin-inspired scenario lab")
     st.markdown('<div class="callout"><strong>Purpose:</strong> this is a transparent what-if calculation. It adjusts the historical baseline by the values you choose, then shows which outputs move and whether the illustrative pressure screen changes status.</div>', unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
@@ -324,7 +466,7 @@ with tabs[5]:
     status_counts = projection["pressure_status"].value_counts().rename_axis("Status").reset_index(name="Hours")
     st.plotly_chart(plot_theme(px.bar(status_counts, x="Status", y="Hours", color="Status", title="Illustrative pressure-screen status"), 320), use_container_width=True)
 
-with tabs[6]:
+with tabs[7]:
     st.subheader("Methods, assumptions and limitations")
     st.markdown("""
     **Data preparation.** The app validates the required columns, parses timestamps, derives an illustrative salinity proxy from EC, and assigns a simple screening label.

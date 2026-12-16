@@ -9,7 +9,9 @@ OUT = Path(__file__).resolve().parent / "synthetic_water_data.csv"
 def main() -> Path:
     """Write deterministic synthetic data and return its output path."""
     rng = np.random.default_rng(42)
-    periods = 24 * 90
+    # One year of hourly history gives the forecasting tab enough seasonal
+    # context to demonstrate a longer-horizon model responsibly.
+    periods = 24 * 365
     streams = ["Treatment_Inlet", "Distribution_Line", "Storage_Outlet"]
     timestamps = pd.date_range("2024-01-01", periods=periods, freq="h")
     rows = []
@@ -26,7 +28,7 @@ def main() -> Path:
         ph = 7.2 + 0.12 * np.sin(2 * np.pi * day / 18 + phase) + rng.normal(0, 0.04, periods)
         temperature = 20 + 5 * np.sin(2 * np.pi * day / 90 + phase) + rng.normal(0, 0.5, periods)
 
-        anomaly_idx = rng.choice(periods, size=8, replace=False)
+        anomaly_idx = rng.choice(periods, size=24, replace=False)
         flow[anomaly_idx] *= rng.choice([0.55, 1.45], size=len(anomaly_idx))
         pressure[anomaly_idx] += rng.choice([-70, 70], size=len(anomaly_idx))
         ec[anomaly_idx] += rng.choice([-0.35, 0.45], size=len(anomaly_idx))

@@ -2,23 +2,27 @@
 
 Hi, I’m Kekeletso. This is a Streamlit project I developed from an academic Chemical Engineering project. I built it to explore how Python, data analysis and machine learning can be used to monitor water-related process information and support operational decision-making.
 
-The app includes:
+The app now works more like a guided report than a single dashboard. It includes:
 
+- An executive report with headline findings and operating context
+- Data coverage and data-provenance checks
 - Water-quality screening using pH and electrical conductivity
 - Monitoring of flow, pressure and temperature
 - Exploratory anomaly detection using Isolation Forest and DBSCAN
-- Basic leak-screening logic based on flow and pressure patterns
-- Exploratory water-demand forecasting using Random Forest
-- A simple carbon-footprint calculation for water treatment and transport
+- A 12-month outlook for flow, pressure, temperature or electrical conductivity using a daily Random Forest model
+- Forecast validation error and uncertainty bands so the result is not presented as a certainty
 - A digital twin-inspired process view with illustrative what-if scenarios
+- Method and limitation notes written alongside the results
 
 The digital twin section is a simplified portfolio prototype. It shows how a virtual process view could be used to compare baseline behaviour with an illustrative scenario. It is not connected to live equipment and should not be treated as a validated industrial digital twin.
+
+The outlook tab is refreshed automatically when a compatible CSV is uploaded. It uses recent daily readings, lagged values and calendar signals to generate a 365-day projection, then summarises the first twelve forecast months. The validation error and shaded forecast band are included to show how uncertain a long-range projection can be.
 
 ## About the data
 
 The original dummy data used for the academic project was no longer available, so I created a synthetic demonstration dataset with the same column structure expected by the app. The data is not measured field data and does not represent a real Karoo Basin site.
 
-The synthetic data generator is included in `generate_demo_data.py`. It creates data for three example water streams and includes a few clearly labelled disturbances so that the anomaly-detection features can be demonstrated.
+The synthetic data generator is included in `generate_demo_data.py`. It creates one year of hourly data for three example water streams and includes clearly labelled disturbances so that the anomaly-detection and forecasting features can be demonstrated.
 
 ## How to run the app
 
